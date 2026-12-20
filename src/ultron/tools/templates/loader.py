@@ -6,8 +6,10 @@ import ast
 import json
 import logging
 import operator
+import os
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -263,6 +265,17 @@ class ToolTemplate(BaseTool):
                 content="Empty command.",
                 success=False,
             )
+        # ``echo`` is a shell builtin on Windows, not an executable.
+        # Emulate it through Python while keeping every value as a
+        # separate argv element and never invoking a shell.
+        if os.name == "nt" and argv[0].lower() == "echo":
+            argv = [
+                sys.executable,
+                "-c",
+                "import sys; print(' '.join(sys.argv[1:]))",
+                *argv[1:],
+            ]
+
         result = subprocess.run(  # noqa: S603
             argv,
             shell=False,

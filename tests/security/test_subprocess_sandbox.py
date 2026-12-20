@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import shlex
+import subprocess
+import sys
 import tempfile
 
 from ultron.core import get_python_executable
@@ -73,14 +75,20 @@ class TestRunSandboxed:
         assert not result.killed
 
     def test_timeout_kills_process(self) -> None:
-        result = run_sandboxed("sleep 60", timeout=1.0)
+        command = subprocess.list2cmdline(
+            [sys.executable, "-c", "import time; time.sleep(60)"]
+        )
+        result = run_sandboxed(command, timeout=1.0)
         assert result.timed_out
         assert result.killed
         assert result.returncode == -1
 
     def test_working_dir(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
-            result = run_sandboxed("pwd", working_dir=tmpdir, timeout=10.0)
+            command = subprocess.list2cmdline(
+                [sys.executable, "-c", "import os; print(os.getcwd())"]
+            )
+            result = run_sandboxed(command, working_dir=tmpdir, timeout=10.0)
             assert result.returncode == 0
             assert tmpdir in result.stdout.strip()
 
@@ -98,8 +106,11 @@ class TestRunSandboxed:
 
     def test_output_truncation(self) -> None:
         # Generate output larger than max_output_bytes
+        command = subprocess.list2cmdline(
+            [sys.executable, "-c", "print('A' * 200)"]
+        )
         result = run_sandboxed(
-            f"{shlex.quote(get_python_executable())} -c \"print('A' * 200)\"",
+            command,
             timeout=10.0,
             max_output_bytes=50,
         )

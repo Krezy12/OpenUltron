@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
 from ultron.core.paths import get_config_dir
+from ultron.traces.redaction import sanitize_value
 
 logger = logging.getLogger(__name__)
 
@@ -680,26 +681,31 @@ class AgentManager:
         as JSON alongside the message so the UI can replay them after a
         page reload.
         """
+        safe_content = sanitize_value(content)
+        safe_tool_calls = sanitize_value(tool_calls) if tool_calls else None
+
         msg_id = uuid4().hex[:16]
         now = time.time()
-        tool_calls_json = json.dumps(tool_calls) if tool_calls else None
+        tool_calls_json = (
+            json.dumps(safe_tool_calls) if safe_tool_calls else None
+        )
         self._conn.execute(
             "INSERT INTO agent_messages"
             " (id, agent_id, direction, content, mode, status, created_at,"
             " tool_calls)"
             " VALUES (?, ?, 'agent_to_user', ?, 'immediate', 'delivered', ?, ?)",
-            (msg_id, agent_id, content, now, tool_calls_json),
+            (msg_id, agent_id, safe_content, now, tool_calls_json),
         )
         self._conn.commit()
         return {
             "id": msg_id,
             "agent_id": agent_id,
             "direction": "agent_to_user",
-            "content": content,
+            "content": safe_content,
             "mode": "immediate",
             "status": "delivered",
             "created_at": now,
-            "tool_calls": tool_calls or None,
+            "tool_calls": safe_tool_calls,
         }
 
     @_db_locked
@@ -783,21 +789,31 @@ class AgentManager:
         description: str = "",
         data: dict | None = None,
     ) -> dict:
+        safe_description = sanitize_value(description)
+        safe_data = sanitize_value(data or {})
+
         log_id = uuid4().hex[:16]
         now = time.time()
         self._conn.execute(
             "INSERT INTO agent_learning_log"
             " (id, agent_id, event_type, description, data, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?)",
-            (log_id, agent_id, event_type, description, json.dumps(data or {}), now),
+            (
+                log_id,
+                agent_id,
+                event_type,
+                safe_description,
+                json.dumps(safe_data),
+                now,
+            ),
         )
         self._conn.commit()
         return {
             "id": log_id,
             "agent_id": agent_id,
             "event_type": event_type,
-            "description": description,
-            "data": data or {},
+            "description": safe_description,
+            "data": safe_data,
             "created_at": now,
         }
 

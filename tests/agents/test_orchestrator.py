@@ -557,6 +557,52 @@ class TestOrchestratorStructuredMode:
         assert result.tool_results[0].tool_name == "calculator"
         assert result.tool_results[0].content == "4"
 
+    def test_structured_mode_stops_after_taint_violation(self):
+        """A taint rejection must stop the structured loop immediately."""
+        engine = MagicMock()
+        engine.engine_id = "mock"
+        engine.generate.side_effect = [
+            {
+                "content": (
+                    "THOUGHT: Need to use the tool.\n"
+                    "TOOL: calculator\n"
+                    'INPUT: {"expression":"2+2"}'
+                ),
+                "usage": {"prompt_tokens": 10, "completion_tokens": 10},
+                "model": "test-model",
+                "finish_reason": "stop",
+            },
+            AssertionError("Model must not be called again after taint rejection"),
+        ]
+
+        tool = _CalculatorStub()
+        tool.execute = MagicMock(
+            return_value=ToolResult(
+                tool_name="calculator",
+                content=(
+                    "Taint violation: Data with labels [secret] "
+                    "cannot be sent to 'calculator'."
+                ),
+                success=False,
+            )
+        )
+
+        agent = OrchestratorAgent(
+            engine,
+            "test-model",
+            tools=[tool],
+            mode="structured",
+        )
+        result = agent.run("Run the calculator with test data.")
+
+        assert result.turns == 1
+        assert len(result.tool_results) == 1
+        assert result.tool_results[0].success is False
+        assert result.tool_results[0].content.startswith("Taint violation:")
+        assert "остановлен политикой безопасности" in result.content
+        assert tool.execute.call_count == 1
+        assert engine.generate.call_count == 1
+
     def test_structured_mode_enriched_descriptions(self):
         """Structured mode system prompt should contain enriched tool descriptions."""
         engine = MagicMock()

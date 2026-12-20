@@ -1,5 +1,5 @@
 """Render Blueprint stays aligned with settings the server consumes."""
-
+import sys
 import json
 import shlex
 import subprocess
@@ -41,19 +41,18 @@ def _docker_json_instruction(name: str) -> list[str]:
 
 def _run_fake_ultron(tmp_path: Path, argv: list[str]) -> list[str]:
     """Run an argv assembled with Docker's exec-form ENTRYPOINT semantics."""
-    fake_ultron = tmp_path / "ultron"
-    fake_ultron.write_text(
-        "#!/bin/sh\nprintf '%s\\0' \"$@\"\n",
-        encoding="utf-8",
-    )
-    fake_ultron.chmod(0o755)
     completed = subprocess.run(
-        [str(fake_ultron), *argv[1:]],
+        [
+            sys.executable,
+            "-c",
+            "import json, sys; print(json.dumps(sys.argv[1:]))",
+            *argv[1:],
+        ],
         check=True,
         capture_output=True,
+        text=True,
     )
-    return completed.stdout.rstrip(b"\0").decode().split("\0")
-
+    return json.loads(completed.stdout)
 
 def test_render_selects_cloud_engine_through_the_serve_cli(tmp_path: Path) -> None:
     service = _service()

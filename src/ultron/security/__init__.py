@@ -20,6 +20,7 @@ class SecurityContext:
     capability_policy: Any = None
     audit_logger: Any = None
     rate_limiter: Any = None
+    boundary_guard: Any = None
 
 
 def setup_security(
@@ -31,8 +32,13 @@ def setup_security(
 
     Returns a SecurityContext. No-ops if config.security.enabled is False.
     """
+    from ultron.security.boundary import BoundaryGuard
+
     if not config.security.enabled:
-        return SecurityContext(engine=engine)
+        return SecurityContext(
+            engine=engine,
+            boundary_guard=BoundaryGuard(enabled=False, scanners=[]),
+        )
 
     from ultron.security._stubs import BaseScanner
     from ultron.security.audit import AuditLogger
@@ -41,8 +47,8 @@ def setup_security(
     from ultron.security.types import RedactionMode
 
     # Scanners + engine wrapping
+    scanners: list[BaseScanner] = []
     try:
-        scanners: list[BaseScanner] = []
         if config.security.secret_scanner:
             scanners.append(SecretScanner())
         if config.security.pii_scanner:
@@ -62,6 +68,15 @@ def setup_security(
         if config.security.profile in {"shared", "server"}:
             raise RuntimeError("Security scanner initialization failed") from exc
         logger.warning("Failed to set up security scanners: %s", exc)
+
+    # Use the same scanner instances for outbound tool arguments.
+    # An explicit empty list respects disabled scanner flags.
+    boundary_guard = BoundaryGuard(
+        mode=config.security.mode,
+        enabled=True,
+        bus=bus,
+        scanners=scanners,
+    )
 
     # Capability policy
     cap_policy = None
@@ -130,6 +145,7 @@ def setup_security(
         capability_policy=cap_policy,
         audit_logger=audit,
         rate_limiter=rate_limiter,
+        boundary_guard=boundary_guard,
     )
 
 

@@ -22,6 +22,7 @@ from ultron.agents.tool_resolver import (
     ensure_registries_populated as _ensure_registries_populated,
 )
 from ultron.server.model_capabilities import is_embed_only_model
+from ultron.traces.redaction import sanitize_value
 
 try:
     from fastapi import APIRouter, HTTPException, Request
@@ -1186,12 +1187,15 @@ async def _stream_managed_agent(
                         # Structured event so the UI can render a tool_call
                         # message card (same shape as the non-DR path).
                         _start_payload = json.dumps(
-                            {"tool": tool, "arguments": full_args}
+                            {
+                                "tool": tool,
+                                "arguments": sanitize_value(full_args),
+                            }
                         )
                         yield f"event: tool_call_start\ndata: {_start_payload}\n\n"
                         # Keep the human-readable progress label for the
                         # thinking-bubble fallback.
-                        label = _tool_progress_label(tool, args)
+                        label = sanitize_value(_tool_progress_label(tool, args))
                         progress_data = {
                             "id": chunk_id,
                             "object": "chat.completion.chunk",
@@ -1226,7 +1230,7 @@ async def _stream_managed_agent(
                                 "tool": tool,
                                 "success": bool(event.get("success", False)),
                                 "latency": float(event.get("latency", 0.0)),
-                                "result": event.get("result", ""),
+                                "result": sanitize_value(event.get("result", "")),
                             }
                         )
                         yield f"event: tool_call_end\ndata: {_end_payload}\n\n"
@@ -1507,7 +1511,10 @@ async def _stream_managed_agent(
                     tool_succeeded = False
 
                     _start_payload = json.dumps(
-                        {"tool": tool_name, "arguments": tool_args}
+                        {
+                            "tool": tool_name,
+                            "arguments": sanitize_value(tool_args),
+                        }
                     )
                     yield f"event: tool_call_start\ndata: {_start_payload}\n\n"
                     try:
@@ -1579,7 +1586,7 @@ async def _stream_managed_agent(
                             "tool": tool_name,
                             "success": tool_succeeded,
                             "latency": tool_latency_ms,
-                            "result": tool_result_content,
+                            "result": sanitize_value(tool_result_content),
                         }
                     )
                     yield f"event: tool_call_end\ndata: {_end_payload}\n\n"

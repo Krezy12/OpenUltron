@@ -78,6 +78,7 @@ class BaseAgent(ABC):
         engine_options: Optional[Dict[str, Any]] = None,
         capability_policy: Optional[Any] = None,
         rate_limiter: Optional[Any] = None,
+        boundary_guard: Optional[Any] = None,
         agent_id: Optional[str] = None,
     ) -> None:
         self._engine = engine
@@ -87,6 +88,7 @@ class BaseAgent(ABC):
         self._engine_options: Dict[str, Any] = dict(engine_options or {})
         self._capability_policy = capability_policy
         self._rate_limiter = rate_limiter
+        self._boundary_guard = boundary_guard
         self._runtime_agent_id = agent_id or getattr(self, "agent_id", "")
 
         # Three-tier resolution: explicit arg > config > class default > hardcoded
@@ -424,6 +426,7 @@ class ToolUsingAgent(BaseAgent):
         capability_policy: Optional[Any] = None,
         agent_id: Optional[str] = None,
         rate_limiter: Optional[Any] = None,
+        boundary_guard: Optional[Any] = None,
         interactive: bool = False,
         confirm_callback: Optional[Any] = None,
         skill_few_shot_examples: Optional[List[str]] = None,
@@ -438,6 +441,7 @@ class ToolUsingAgent(BaseAgent):
             prompt_builder=prompt_builder,
             capability_policy=capability_policy,
             rate_limiter=rate_limiter,
+            boundary_guard=boundary_guard,
             agent_id=agent_id,
         )
         from ultron.tools._stubs import ToolExecutor
@@ -455,6 +459,7 @@ class ToolUsingAgent(BaseAgent):
             interactive=interactive,
             confirm_callback=confirm_callback,
             rate_limiter=rate_limiter,
+            boundary_guard=boundary_guard,
         )
         # Resolve max_turns: explicit arg > config > class default > 10
         if max_turns is not None:

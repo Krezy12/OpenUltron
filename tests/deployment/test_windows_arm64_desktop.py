@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import os
 import shutil
 import struct
@@ -61,16 +62,45 @@ def sidecar_download(tmp_path):
         "TEST_URL": str(tmp_path / "url"),
         "PROCESSOR_ARCHITECTURE": "AMD64",
         "PROCESSOR_ARCHITEW6432": "ARM64",
+        "TEST_PYTHON": sys.executable,
     }
+    unzip_stub = stubs / "unzip"
+    unzip_stub.write_text(
+        '#!/bin/bash\n'
+        'PYTHON="$(cygpath -u "$TEST_PYTHON")"\n'
+        '"$PYTHON" -c \'import sys, zipfile; '
+        'zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])\' '
+        '"$2" "$4"\n',
+        encoding="utf-8",
+    )
+    unzip_stub.chmod(0o755)
     return script, archive, env
 
 
 def download(script, env, *args):
-    return subprocess.run(
-        ["bash", str(script), *args], env=env, capture_output=True, text=True
+    bash = (
+        shutil.which("bash")
+        or r"C:\Program Files\Git\bin\bash.exe"
     )
 
+    test_env = {
+        **env,
+        "TEST_STUBS": str(script.parents[2] / "stubs"),
+    }
 
+    return subprocess.run(
+        [
+            bash,
+            "-c",
+            'export PATH="$(cygpath -u "$TEST_STUBS"):$PATH"; exec "$@"',
+            "bash",
+            str(script),
+            *args,
+        ],
+        env=test_env,
+        capture_output=True,
+        text=True,
+    )
 @pytest.mark.parametrize("explicit_target", [True, False])
 def test_stages_arm64_runtime_even_from_emulated_git_bash(
     sidecar_download, explicit_target

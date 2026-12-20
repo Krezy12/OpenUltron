@@ -273,7 +273,9 @@ class TestModelConvert:
         ]
         assert (output_dir / "some--repo.q4_k_m.gguf").read_bytes() == b"quantized"
         assert "ultron host" in result.output
-        assert "--backend llamacpp" in result.output
+        # Rich may wrap the command across multiple lines on Windows.
+        assert "--backend" in result.output
+        assert "llamacpp" in result.output
 
     def test_convert_gguf_missing_tool(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

@@ -80,8 +80,8 @@ def _installer_clone(installer, source, clone, cwd, *, env_extra=None):
         ]
     else:
         script = (ROOT / "deploy/windows/install.ps1").read_text()
-        start = script.index("    if ($repoUrl -like 'file://*'")
-        end = script.index("    if ($LASTEXITCODE", start)
+        start = script.index("    $cloneSource = $repoUrl")
+        end = script.index("\n# ---------------------------------------------------------------------------", start)
         body = (
             "$ErrorActionPreference = 'Stop'\n"
             "$repoUrl = $env:OPENJARVIS_REPO_URL\n"
@@ -143,10 +143,10 @@ def test_installer_clones_shallow_local_source_without_lazy_fetch_recursion(
     source = {
         "path": str(source_repo),
         "relative-path": source_repo.name,
-        "file-url": source_repo.as_uri(),
-    }[source_kind]
+        "file-url": source_repo.as_uri(),    }[source_kind]
     clone = tmp_path / "installed from shallow source"
     trace_path = tmp_path / "clone-trace.jsonl"
+
     completed = _installer_clone(
         installer,
         source,
@@ -154,7 +154,6 @@ def test_installer_clones_shallow_local_source_without_lazy_fetch_recursion(
         tmp_path,
         env_extra={"GIT_TRACE2_EVENT": str(trace_path)},
     )
-
     assert "filtering not recognized" not in completed.stderr
     assert "unable to fork" not in completed.stderr
     assert "shallow roots" not in completed.stderr

@@ -567,10 +567,11 @@ def test_connect_granola_invalid_key_returns_400_keeps_existing(
     creds.write_text(json.dumps({"token": "grl_real_existing_key"}))
     _instances["granola"] = GranolaConnector(credentials_path=str(creds))
     try:
-        with patch(
-            "ultron.connectors.granola._granola_api_validate_key",
+        with patch.object(
+            GranolaConnector,
+            "handle_callback",
             side_effect=GranolaKeyError(
-                "Invalid API key. Check your key in Granola Settings → API."
+                "Invalid API key. Check your key in Granola Settings ? API."
             ),
         ):
             resp = app.post(

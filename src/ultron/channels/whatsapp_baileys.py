@@ -125,12 +125,28 @@ class WhatsAppBaileysChannel(BaseChannel):
         node_modules = runtime / "node_modules"
         if not node_modules.exists():
             logger.info("Running npm install in %s", runtime)
-            subprocess.run(
-                ["npm", "install", "--production"],
-                cwd=str(runtime),
-                check=True,
-                capture_output=True,
-            )
+            npm_executable = shutil.which("npm")
+            if npm_executable is None:
+                raise RuntimeError(
+                    "npm is required for WhatsAppBaileysChannel but was not found on PATH."
+                )
+
+            if __import__("os").name == "nt":
+                # Windows npm is usually a .cmd shim, which must run through the shell.
+                subprocess.run(
+                    f'"{npm_executable}" install --production',
+                    cwd=str(runtime),
+                    check=True,
+                    capture_output=True,
+                    shell=True,
+                )
+            else:
+                subprocess.run(
+                    [npm_executable, "install", "--production"],
+                    cwd=str(runtime),
+                    check=True,
+                    capture_output=True,
+                )
 
         bridge_js = runtime / "dist" / "bridge.js"
         if not bridge_js.exists():

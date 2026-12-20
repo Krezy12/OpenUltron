@@ -132,7 +132,6 @@ class BoundaryGuard:
                     "source": "boundary_guard",
                     "destination": destination,
                     "mode": self._mode,
-                    "content_preview": content[:80],
                 },
             )
         except Exception:

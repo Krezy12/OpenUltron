@@ -9,6 +9,7 @@ from ultron.agents._stubs import AgentContext, AgentResult, BaseAgent
 from ultron.core.events import EventBus, EventType
 from ultron.core.types import StepType, Trace, TraceStep
 from ultron.traces.store import TraceStore
+from ultron.traces.redaction import sanitize_trace
 
 
 class TraceCollector:
@@ -96,6 +97,8 @@ class TraceCollector:
         for step in trace.steps:
             trace.total_latency_seconds += step.duration_seconds
             trace.total_tokens += step.output.get("tokens", 0)
+
+        trace = sanitize_trace(trace)
 
         self._last_trace = trace
 

@@ -145,9 +145,27 @@ def test_get_status_missing():
 
 def test_file_permissions(cred_path):
     save_credential("web_search", "TAVILY_API_KEY", "tvly-x", path=cred_path)
-    mode = oct(cred_path.stat().st_mode & 0o777)
-    assert mode == "0o600"
 
+    if os.name == "nt":
+        import subprocess
+
+        result = subprocess.run(
+            ["icacls", str(cred_path)],
+            capture_output=True,
+            text=True,
+            encoding="mbcs",
+            errors="replace",
+            check=True,
+        )
+        output = result.stdout.upper()
+
+        assert "NT AUTHORITY" in output
+        assert "BUILTIN" in output
+        assert "(F)" in output
+        assert "(I)" not in output
+    else:
+        mode = oct(cred_path.stat().st_mode & 0o777)
+        assert mode == "0o600"
 
 def test_inject_credentials_restores_saved_value(cred_path):
     save_credential("web_search", "TAVILY_API_KEY", "tvly-persisted", path=cred_path)

@@ -263,6 +263,20 @@ class OrchestratorAgent(ToolUsingAgent):
                         tool_result = self._executor.execute(tool_call)
                 all_tool_results.append(tool_result)
 
+                # Stop immediately when the taint policy rejects a tool call.
+                # Do not feed the rejection back to the model as an observation.
+                if str(tool_result.content or "").startswith("Taint violation:"):
+                    self._emit_turn_end(turns=turns)
+                    return AgentResult(
+                        content=(
+                            "Вызов инструмента остановлен политикой безопасности: "
+                            "обнаружены секретные или персональные данные. "
+                            "Данные не были переданы инструменту."
+                        ),
+                        tool_results=all_tool_results,
+                        turns=turns,
+                    )
+
                 if tool_result.success:
                     observation = f"Observation: {tool_result.content}"
                 else:
@@ -492,6 +506,7 @@ class OrchestratorAgent(ToolUsingAgent):
             )
 
             # Execute each tool (with loop guard check) and append results
+            turn_result_start = len(all_tool_results)
             if self._parallel_tools and len(tool_calls) > 1:
                 # Governance callbacks often wrap stateful policy engines and
                 # are not assumed to be thread-safe. Evaluate them in request
@@ -594,6 +609,30 @@ class OrchestratorAgent(ToolUsingAgent):
                             name=tc.name,
                         )
                     )
+
+            # A taint rejection is terminal for this run. Keep the security
+            # policy intact and prevent the model from retrying the same call.
+            if any(
+                not item.success
+                and str(item.content or "").startswith("Taint violation:")
+                for item in all_tool_results[turn_result_start:]
+            ):
+                self._emit_turn_end(turns=turns)
+                return AgentResult(
+                    content=(
+                        "Вызов инструмента остановлен политикой безопасности: "
+                        "обнаружены секретные или персональные данные. "
+                        "Данные не были переданы инструменту."
+                    ),
+                    tool_results=all_tool_results,
+                    turns=turns,
+                    metadata={
+                        "prompt_tokens": total_prompt_tokens,
+                        "completion_tokens": total_completion_tokens,
+                        "total_tokens": total_prompt_tokens + total_completion_tokens,
+                        "security_blocked": True,
+                    },
+                )
 
         # Max turns exceeded
         final_content = self._strip_think_tags(content) if content else ""

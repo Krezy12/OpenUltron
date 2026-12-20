@@ -299,16 +299,26 @@ if (Test-Path (Join-Path $srcDir '.git')) {
     Write-Info "Cloning $repoUrl..."
     # Preserve history without partial-clone lazy fetches from local sources,
     # which may themselves be shallow. Remote sources can omit old blobs.
-    if ($repoUrl -like 'file://*' -or (Test-Path -LiteralPath $repoUrl -ErrorAction SilentlyContinue)) {
-        & $gitExe clone $repoUrl $srcDir
-    } else {
-        & $gitExe clone --filter=blob:none $repoUrl $srcDir
+    $cloneSource = $repoUrl
+
+    if ($repoUrl -like 'file://*') {
+        $cloneUri = [System.Uri]$repoUrl
+        if ($cloneUri.IsFile) {
+            $cloneSource = $cloneUri.LocalPath
+        }
     }
+
+    if ($cloneSource -like 'file://*' -or (Test-Path -LiteralPath $cloneSource -ErrorAction SilentlyContinue)) {
+        & $gitExe clone $cloneSource $srcDir
+    } else {
+        & $gitExe clone --filter=blob:none $cloneSource $srcDir
+    }
+
     if ($LASTEXITCODE -ne 0) { Write-Fail "git clone failed" }
     Write-Ok "Cloned to $srcDir"
-}
 
 # ---------------------------------------------------------------------------
+}
 # 5b. MSVC build tools - required by the mandatory Rust extension
 # ---------------------------------------------------------------------------
 

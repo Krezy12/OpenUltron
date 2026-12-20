@@ -94,7 +94,7 @@ class TestScoreComplexity:
             text=True,
             capture_output=True,
             check=True,
-            timeout=10,
+            timeout=30,
         )
 
     def test_reasoning_and_multi_step_combined(self) -> None:

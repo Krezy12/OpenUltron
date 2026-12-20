@@ -246,15 +246,21 @@ def chat(
 
             if AgentRegistry.contains(agent_key):
                 agent_cls = AgentRegistry.get(agent_key)
+                execution_agent_cls = agent_cls
                 kwargs: dict = {"bus": bus}
 
-                if getattr(agent_cls, "accepts_tools", False):
+                accepts_tools = bool(getattr(agent_cls, "accepts_tools", False))
+                supports_fallback = bool(
+                    getattr(agent_cls, "supports_managed_tool_fallback", False)
+                )
+
+                tool_instances = []
+                if accepts_tools or supports_fallback:
                     tool_names_list = resolve_tool_names(
                         tools,
                         getattr(config.tools, "enabled", None),
                         getattr(config.agent, "tools", None),
                     )
-                    tool_instances = []
                     if tool_names_list:
                         import ultron.tools  # noqa: F401 — trigger registration
                         from ultron.core.registry import ToolRegistry
@@ -273,12 +279,21 @@ def chat(
                                     )
                                 elif isinstance(tcls, BaseTool):
                                     tool_instances.append(tcls)
+
                     mcp_tools, mcp_clients = _load_mcp_tools(
                         config, tool_names_list, tool_instances, console
                     )
                     tool_instances.extend(mcp_tools)
-                    if tool_instances:
-                        kwargs["tools"] = tool_instances
+
+                if tool_instances:
+                    kwargs["tools"] = tool_instances
+
+                if accepts_tools or (supports_fallback and tool_instances):
+                    if not accepts_tools:
+                        from ultron.agents.orchestrator import OrchestratorAgent
+
+                        execution_agent_cls = OrchestratorAgent
+
                     kwargs["max_turns"] = config.agent.max_turns
 
                     def _confirm(prompt: str) -> bool:
@@ -296,9 +311,10 @@ def chat(
 
                 kwargs.update(
                     agent_security_kwargs(
-                        agent_cls,
+                        execution_agent_cls,
                         capability_policy=security.capability_policy,
                         rate_limiter=security.rate_limiter,
+                        boundary_guard=security.boundary_guard,
                         agent_id=agent_key,
                     )
                 )
@@ -307,7 +323,7 @@ def chat(
 
                 if (
                     "prompt_builder"
-                    in _inspect.signature(agent_cls.__init__).parameters
+                    in _inspect.signature(execution_agent_cls.__init__).parameters
                 ):
                     from ultron.prompt.builder import SystemPromptBuilder
 
@@ -317,7 +333,8 @@ def chat(
                         system_prompt_config=config.system_prompt,
                     )
 
-                agent = agent_cls(engine, model, **kwargs)
+                agent = execution_agent_cls(engine, model, **kwargs)
+
                 from ultron.security.runtime import wire_agent_security
 
                 wire_agent_security(
@@ -325,6 +342,7 @@ def chat(
                     bus=bus,
                     capability_policy=security.capability_policy,
                     rate_limiter=security.rate_limiter,
+                    boundary_guard=security.boundary_guard,
                     agent_id=agent_key,
                 )
                 if agent is not None and engine_kwargs:
@@ -533,6 +551,35 @@ def chat(
                     if msg.role != Role.SYSTEM:
                         agent_context.conversation.add(msg)
                 response = agent.run(user_input, context=agent_context)
+
+                # Display actual tool execution results for CLI diagnostics.
+                tool_results = getattr(response, "tool_results", None) or []
+                if tool_results:
+                    console.print("[bold cyan]Вызовы инструментов:[/bold cyan]")
+                    for tool_result in tool_results:
+                        tool_name = escape(str(tool_result.tool_name))
+                        success = bool(tool_result.success)
+                        status = (
+                            "[green]УСПЕШНО[/green]"
+                            if success
+                            else "[red]ОШИБКА[/red]"
+                        )
+                        latency = float(
+                            getattr(tool_result, "latency_seconds", 0.0) or 0.0
+                        )
+                        console.print(
+                            f"  {tool_name} — {status} — {latency:.2f} сек."
+                        )
+                        result_text = str(tool_result.content).strip()
+                        if len(result_text) > 1200:
+                            result_text = result_text[:1200] + "... [обрезано]"
+                        if result_text:
+                            console.print(f"    [dim]{escape(result_text)}[/dim]")
+                else:
+                    console.print(
+                        "[dim]Инструменты в этом запросе не вызывались.[/dim]"
+                    )
+
                 content = (
                     response.content if hasattr(response, "content") else str(response)
                 )

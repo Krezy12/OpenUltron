@@ -1,5 +1,6 @@
 """Stable releases must stay private until every updater artifact is checked."""
 
+import shutil
 import json
 import os
 import subprocess
@@ -35,7 +36,7 @@ def test_download_aliases_copy_the_verified_versioned_files(tmp_path):
     )
     gh = tmp_path / "gh"
     gh.write_text(
-        "#!/usr/bin/env python3\n"
+        "#!/usr/bin/env python\n"
         "import json, os, sys\n"
         "from pathlib import Path\n"
         "args = sys.argv[1:]\n"
@@ -52,11 +53,20 @@ def test_download_aliases_copy_the_verified_versioned_files(tmp_path):
     )
     gh.chmod(0o755)
     log = tmp_path / "uploads.jsonl"
+    bash = (
+        shutil.which("bash")
+        or r"C:\Program Files\Git\bin\bash.exe"
+    )
+
     result = subprocess.run(
-        ["bash", "-e", "-o", "pipefail", "-c", script],
+        [bash, "-e", "-o", "pipefail", "-c", script],
         env={
             **os.environ,
-            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "PATH": (
+    f"{tmp_path}{os.pathsep}"
+    f"{Path(__import__('sys').executable).parent}{os.pathsep}"
+    f"{os.environ['PATH']}"
+),
             "STABLE_TAG": "desktop-v1.0.5",
             "GITHUB_REPOSITORY": "codeWithNitish01/OpenUltron",
             "RUNNER_TEMP": str(tmp_path / "runner temp"),
