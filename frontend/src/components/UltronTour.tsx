@@ -15,7 +15,9 @@ const SKILLS: Array<[string, string, string]> = [
   ['Mail', 'Reads your unread Gmail and drafts replies; nothing is sent until you say yes', '“Ultron, any new email?”'],
   ['Your PC', 'Opens and closes apps and sites, finds and moves files, music and volume, brightness, lock, sleep, startup apps, clean temp files', '“Ultron, open Spotify and turn the volume up”'],
   ['Screen and browser', 'Reads what is on your screen, drives a browser (open, click, type, read pages)', '“Ultron, what is on my screen?”'],
+  ['System', 'Live CPU, memory, graphics and app usage; a full system check scored in percent', '“Ultron, system check please”'],
   ['Memory', 'Remembers facts you tell it, recalls or forgets them', '“Ultron, remember I live in Pune”'],
+  ['Itself', 'Runs its own regression tests, checks the health of your PC, and restarts itself', '“Ultron, run a self test”'],
   ['Security', 'Bug-bounty recon on programs you are authorized for, with findings and a report', '“Ultron, start a bug bounty on example.com”'],
   ['Your voice', 'Answers only your voice once it has learned it. Reset it any time in Settings', '“Ultron, learn my voice” · “forget my voice”'],
 ];
@@ -91,7 +93,7 @@ export function UltronTour({ start, onClose }: { start: number; onClose: () => v
             <p>Try saying:</p>
             <ul>
               <li>“Ultron, what's the weather?”</li>
-              <li>“Ultron, what's on my screen?”</li>
+              <li>“Ultron, system check please.”</li>
               <li>“Ultron, remind me in ten minutes to stretch.”</li>
             </ul>
             <p>Press <kbd>Space</kbd> to start listening.</p>

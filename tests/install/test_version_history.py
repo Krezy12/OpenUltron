@@ -84,6 +84,8 @@ def _installer_clone(installer, source, clone, cwd, *, env_extra=None):
         end = script.index("\n# ---------------------------------------------------------------------------", start)
         body = (
             "$ErrorActionPreference = 'Stop'\n"
+            "function Write-Ok ($msg) { Write-Host \"[ok] $msg\" }\n"
+            "function Write-Fail ($msg) { throw [System.InvalidOperationException]::new([string] $msg) }\n"
             "$repoUrl = $env:OPENJARVIS_REPO_URL\n"
             "$srcDir = $env:SRC_DIR\n"
             "$gitExe = (Get-Command git).Source\n"

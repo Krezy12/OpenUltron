@@ -20,6 +20,24 @@ PITCH = os.environ.get("ULTRON_PITCH", "-12Hz")
 RATE = os.environ.get("ULTRON_RATE", "-6%")
 # Hindi (Devanagari) read by an English voice comes out mangled: it gets a Hindi voice.
 HINDI_VOICE = os.environ.get("ULTRON_HINDI_VOICE", "hi-IN-MadhurNeural")
+# Hindi in Latin letters ("haan sir, koi aur baat") too: the model often writes it that
+# way, and the Hindi voice reads it far better (Whisper check: 0.97 vs 0.78 match).
+# ponytail: a word list, not a language model; grow it from what Ultron actually says.
+_HINGLISH = set(
+    "hai hain tha thi nahi nahin kya kyun kyon haan aur toh bhi abhi kuch koi baat kar karo "
+    "karna karenge karunga raha rahi rahe gaya gayi bolo batao theek thik accha acha aap tum "
+    "mujhe aapka aapki aapko kaise kaisa kab kahan yeh woh mein ka ki ke ko se ne lekin "
+    "kyunki bahut zyada thoda thodi chahiye sakta sakte hoga hogi baad pehle aaj kal".split()
+)
+
+
+def is_hindi(text: str) -> bool:
+    """Devanagari, or mostly Hindi words written in Latin letters."""
+    if re.search("[\u0900-\u097f]", text):
+        return True
+    words = re.findall(r"[a-z]+", text.lower())
+    hits = sum(w in _HINGLISH for w in words)
+    return hits >= 2 and hits >= 0.25 * len(words)
 
 
 def fx(audio: np.ndarray, sr: int, amount: float | None = None) -> np.ndarray:
@@ -71,7 +89,7 @@ def synth(text: str, voice: str | None = None) -> tuple[np.ndarray, int]:
         buf = b""
         async for chunk in edge_tts.Communicate(
             text,
-            HINDI_VOICE if re.search("[\u0900-\u097f]", text) else voice or VOICE,
+            HINDI_VOICE if is_hindi(text) else voice or VOICE,
             rate=RATE,
             pitch=PITCH,
         ).stream():
@@ -103,6 +121,13 @@ if __name__ == "__main__":
         y.shape == tone.shape and np.max(np.abs(y)) <= 0.91 and not np.allclose(y, tone)
     )
     assert np.allclose(fx(tone, sr, 0), tone)
+    assert is_hindi("Haan, sir, Vishal sir ne kiya hai. Koi aur baat?")
+    assert is_hindi(
+        "Aaj Hyderabad mein clear sky hai, temperature 23.7°C aur feels like 24.9°C."
+    )
+    assert is_hindi("नमस्ते सर")
+    assert not is_hindi("It's 12:26 AM. Your latest email is from GitHub.")
+    assert not is_hindi("Open my email and read the latest message to me.")
     print("ultron fx ok")
     if len(sys.argv) > 1:  # python -m ultron.ultron_voice out.wav "text"
         a, r = synth(
